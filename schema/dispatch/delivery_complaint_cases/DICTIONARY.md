@@ -1,6 +1,6 @@
 # delivery_complaint_cases
 
-Inbox y referencia única de los reclamos que el CRM (simulado) publica por Pub/Sub sobre entregas completadas (ES-298, ST-298.2). Una fila es un caso de CRM resuelto a un despacho concreto. Es también el caso que ES-45 investiga: ST-45.1 la extendió con estado de investigación, responsable, dictamen, hallazgos y referencias RMA, sin crear otro inbox. No reemplaza a `dispatch_complaints` (reclamo simple del portal).
+Inbox y referencia única de los reclamos que el CRM (simulado) publica por Pub/Sub sobre entregas completadas (ES-298, ST-298.2). Una fila es un caso de CRM resuelto a un despacho concreto. Es también el caso que ES-45 investiga: ST-45.1 la extendió con estado de investigación, responsable, dictamen, hallazgos y referencias RMA, sin crear otro inbox. ST-299.2 (migración `035`) le agregó el contador de avisos hacia CRM y ST-308.3 (migración `036`) el resultado de la autorización RMA de Inventarios. No reemplaza a `dispatch_complaints` (reclamo simple del portal).
 
 ## Columns
 
@@ -33,6 +33,10 @@ Inbox y referencia única de los reclamos que el CRM (simulado) publica por Pub/
 | authorization_request_id | VARCHAR(100) | YES | — | Solicitud de autorización RMA enviada a Inventarios; NULL si el caso no tiene RMA |
 | rma_id | VARCHAR(100) | YES | — | Id externo del RMA tras la aprobación de Inventarios; NULL si no hay RMA |
 | outbound_record_version | INT | NO | `0` | Último `recordVersion` asignado a una actualización del caso hacia CRM (`>= 0`); `0` = ninguna aún (migración `035`) |
+| authorization_status | VARCHAR(20) | YES | — | Resultado de la autorización RMA de Inventarios: `approved`, `rejected` o `cancelled`; NULL = Inventarios aún no decide (migración `036`) |
+| authorization_reason_code | VARCHAR(40) | YES | — | Causal del rechazo o de la cancelación (mismo patrón que `reason_code`); NULL si está aprobada o sin decisión (migración `036`) |
+| authorization_decided_at | TIMESTAMPTZ | YES | — | Instante en que Inventarios decidió, tal como viaja en el mensaje (migración `036`) |
+| authorization_record_version | INT | YES | — | `recordVersion` del rechazo (`>= 1`), secuencia por `authorization_request_id`; NULL en aprobada, cancelada o sin decisión (migración `036`) |
 
 ## Relationships
 
@@ -56,6 +60,7 @@ Inbox y referencia única de los reclamos que el CRM (simulado) publica por Pub/
 - **Dictamen**: `no_return_required` y `not_confirmed` no crean RMA ni parada, así que dejan `authorization_request_id` y `rma_id` en NULL. `request_RMA` es el único dictamen que admite esas referencias; un caso sin RMA persiste con ambas en NULL. El recojo solo se crea tras la aprobación externa de Inventarios.
 - **Versiones**: `case_version` sigue siendo la del CRM; un cambio repetido o una versión atrasada no revierte el dictamen más reciente (lo aplica el backend).
 - **Actualizaciones hacia CRM (ST-299.2, ES-299)**: `outbound_record_version` es el contador por reclamo que ordena los avisos `dispatch.delivery_complaint.updated`. El backend lo incrementa en la misma transacción que cambia el caso, con la fila ya bloqueada, y lo escribe como `record_version` del mensaje en la outbox. Es independiente de `case_version` (versión de CRM, que solo correlaciona). Una repetición del mismo comando no lo incrementa. La base no impone esa relación (no hay FK ni `CHECK` entre ambas columnas): la mantiene el backend.
+- **Resultado de la autorización RMA (ST-308.3, ES-308, RF-U22)**: Inventarios es el único que aprueba, rechaza o cancela; el backend solo registra su decisión. `authorization_status` NULL significa sin decisión. La base garantiza la coherencia (`chk_delivery_complaint_cases_authorization_outcome`): sin estado no hay causal, instante ni versión; con estado, el caso tiene `authorization_request_id` e instante, y además: `rejected` no tiene `rma_id`, exige causal y `authorization_record_version >= 1`; `approved` tiene `rma_id`, sin causal ni versión; `cancelled` tiene `rma_id` y causal, sin versión. Aprobación y cancelación se ordenan por RMA en `rma_sync_states.last_record_version`; el rechazo, por esta columna. Que un rechazo no pise una aprobación (y viceversa) y que una versión atrasada no cambie nada lo aplica el backend.
 - Dispatch no guarda conversación, compensación, reembolso ni cierre comercial: eso es del CRM.
 - Un despacho con casos no se puede borrar físicamente; cualquier limpieza de datos (seeds, e2e) debe borrar antes sus filas de esta tabla.
 
@@ -68,8 +73,9 @@ Inbox y referencia única de los reclamos que el CRM (simulado) publica por Pub/
 - Investigación (migración `032_20261122_1000_extend_delivery_complaint_cases_with_investigation`, ST-45.1): `CHECK` `chk_delivery_complaint_cases_investigation_status`, `_verdict`, `_findings_length` (`<= 4000`), `_assignment`, `_started_at`, `_decision` (dictamen, causal, autor e instante todos presentes si y solo si `decided`) y `_rma_references` (referencias RMA solo con `request_RMA` y no vacías). FK `fk_delivery_complaint_cases_assigned_user_id` y `fk_delivery_complaint_cases_decided_by_user_id` a `users`.
 - Índices de la bandeja: `idx_delivery_complaint_cases_status_consumed_at` (`investigation_status`, `consumed_at DESC`) para consultas por estado y fecha, e `idx_delivery_complaint_cases_dispatch_status` (`dispatch_id`, `investigation_status`) para consultas por despacho y estado. `idx_delivery_complaint_cases_dispatch_id` se conserva (lo creó la `030`). Los parciales `idx_delivery_complaint_cases_assigned_user_id` e `idx_delivery_complaint_cases_decided_by_user_id` indexan las FK a `users`.
 - `chk_delivery_complaint_cases_outbound_record_version` (`outbound_record_version >= 0`). La columna va al final de la tabla (migración `035_20261128_1631_extend_outbox_with_complaint_update_correlation`); los casos anteriores quedan en `0`. El `DEFAULT 0` es permanente: es el estado inicial legítimo, no un valor de backfill temporal.
+- Resultado de la autorización RMA (migración `036_20261128_1700_add_rma_authorization_outcome_to_delivery_complaint_cases`): cuatro columnas nulables al final de la tabla y los `CHECK` `chk_delivery_complaint_cases_authorization_status` (conjunto cerrado), `_authorization_reason_code` (patrón) y `_authorization_outcome` (coherencia por estado). Los casos anteriores quedan con las cuatro en NULL, sin backfill ni default.
 - `uq_delivery_complaint_cases_authorization_request_id` y `uq_delivery_complaint_cases_rma_id` son únicos parciales (`IS NOT NULL`): una referencia externa pertenece a un solo caso.
-- Las columnas de investigación van al final de la tabla para coincidir con el orden de la migración `032`. Los casos creados antes de la `032` quedan `received`, sin responsable, dictamen ni referencias RMA (sin backfill).
+- Las columnas de investigación van después de las columnas base (y antes de las de las migraciones `035` y `036`) para coincidir con el orden de la migración `032`. Los casos creados antes de la `032` quedan `received`, sin responsable, dictamen ni referencias RMA (sin backfill).
 - `updated_at` se mantiene con el trigger `trg_delivery_complaint_cases_set_updated_at` (función `fn_delivery_complaint_cases_set_updated_at`).
 - Creada por la migración `030_20261121_1000_create_delivery_complaint_cases`. Contrato: `contracts/messages/schemas/crm.delivery_complaint.opened.schema.json` en `delivery-dispatch-svc`.
 - Entidad TypeORM: se mapea en ST-298.3 (backend).
