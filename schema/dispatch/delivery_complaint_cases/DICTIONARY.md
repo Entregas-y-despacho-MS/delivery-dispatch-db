@@ -32,6 +32,7 @@ Inbox y referencia única de los reclamos que el CRM (simulado) publica por Pub/
 | decided_at | TIMESTAMPTZ | YES | — | Cuándo se emitió el dictamen |
 | authorization_request_id | VARCHAR(100) | YES | — | Solicitud de autorización RMA enviada a Inventarios; NULL si el caso no tiene RMA |
 | rma_id | VARCHAR(100) | YES | — | Id externo del RMA tras la aprobación de Inventarios; NULL si no hay RMA |
+| outbound_record_version | INT | NO | `0` | Último `recordVersion` asignado a una actualización del caso hacia CRM (`>= 0`); `0` = ninguna aún (migración `035`) |
 
 ## Relationships
 
@@ -54,6 +55,7 @@ Inbox y referencia única de los reclamos que el CRM (simulado) publica por Pub/
 - **Investigación (ST-45.1, RF-U22)**: el caso avanza `received` → `assigned` → `in_investigation` → `decided`. La elegibilidad (despacho `delivered`) y las transiciones válidas las valida el backend; la base garantiza la coherencia de los datos: un estado distinto de `received` exige responsable y su instante; `in_investigation` y `decided` exigen `investigation_started_at`; `decided` exige dictamen, causal, autor e instante, y un caso no decidido no puede tener ninguno de los cuatro.
 - **Dictamen**: `no_return_required` y `not_confirmed` no crean RMA ni parada, así que dejan `authorization_request_id` y `rma_id` en NULL. `request_RMA` es el único dictamen que admite esas referencias; un caso sin RMA persiste con ambas en NULL. El recojo solo se crea tras la aprobación externa de Inventarios.
 - **Versiones**: `case_version` sigue siendo la del CRM; un cambio repetido o una versión atrasada no revierte el dictamen más reciente (lo aplica el backend).
+- **Actualizaciones hacia CRM (ST-299.2, ES-299)**: `outbound_record_version` es el contador por reclamo que ordena los avisos `dispatch.delivery_complaint.updated`. El backend lo incrementa en la misma transacción que cambia el caso, con la fila ya bloqueada, y lo escribe como `record_version` del mensaje en la outbox. Es independiente de `case_version` (versión de CRM, que solo correlaciona). Una repetición del mismo comando no lo incrementa. La base no impone esa relación (no hay FK ni `CHECK` entre ambas columnas): la mantiene el backend.
 - Dispatch no guarda conversación, compensación, reembolso ni cierre comercial: eso es del CRM.
 - Un despacho con casos no se puede borrar físicamente; cualquier limpieza de datos (seeds, e2e) debe borrar antes sus filas de esta tabla.
 
@@ -65,6 +67,7 @@ Inbox y referencia única de los reclamos que el CRM (simulado) publica por Pub/
 - `idx_delivery_complaint_cases_pending_ack` es parcial (`intake_status = 'received'`) para el barrido de acuses pendientes.
 - Investigación (migración `032_20261122_1000_extend_delivery_complaint_cases_with_investigation`, ST-45.1): `CHECK` `chk_delivery_complaint_cases_investigation_status`, `_verdict`, `_findings_length` (`<= 4000`), `_assignment`, `_started_at`, `_decision` (dictamen, causal, autor e instante todos presentes si y solo si `decided`) y `_rma_references` (referencias RMA solo con `request_RMA` y no vacías). FK `fk_delivery_complaint_cases_assigned_user_id` y `fk_delivery_complaint_cases_decided_by_user_id` a `users`.
 - Índices de la bandeja: `idx_delivery_complaint_cases_status_consumed_at` (`investigation_status`, `consumed_at DESC`) para consultas por estado y fecha, e `idx_delivery_complaint_cases_dispatch_status` (`dispatch_id`, `investigation_status`) para consultas por despacho y estado. `idx_delivery_complaint_cases_dispatch_id` se conserva (lo creó la `030`). Los parciales `idx_delivery_complaint_cases_assigned_user_id` e `idx_delivery_complaint_cases_decided_by_user_id` indexan las FK a `users`.
+- `chk_delivery_complaint_cases_outbound_record_version` (`outbound_record_version >= 0`). La columna va al final de la tabla (migración `035_20261128_1631_extend_outbox_with_complaint_update_correlation`); los casos anteriores quedan en `0`. El `DEFAULT 0` es permanente: es el estado inicial legítimo, no un valor de backfill temporal.
 - `uq_delivery_complaint_cases_authorization_request_id` y `uq_delivery_complaint_cases_rma_id` son únicos parciales (`IS NOT NULL`): una referencia externa pertenece a un solo caso.
 - Las columnas de investigación van al final de la tabla para coincidir con el orden de la migración `032`. Los casos creados antes de la `032` quedan `received`, sin responsable, dictamen ni referencias RMA (sin backfill).
 - `updated_at` se mantiene con el trigger `trg_delivery_complaint_cases_set_updated_at` (función `fn_delivery_complaint_cases_set_updated_at`).

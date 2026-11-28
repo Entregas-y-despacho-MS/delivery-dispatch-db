@@ -1,6 +1,7 @@
 -- Inbox y referencia única del reclamo de CRM (ST-298.2, ES-298). Una fila = un caso de CRM: la clave
 -- funcional (source, crm_case_id) es única, así que reentregar un mensaje o un caso nunca abre una
 -- segunda investigación. ST-45.1 (ES-45) extiende esta tabla con la investigación; no se duplica.
+-- ST-299.2 (ES-299, migración 035) agrega el contador de actualizaciones hacia CRM.
 CREATE TABLE delivery_complaint_cases (
     delivery_complaint_case_id  SERIAL,
     message_id                  UUID            NOT NULL,                        -- messageId del broker del último mensaje aplicado al caso
@@ -29,6 +30,8 @@ CREATE TABLE delivery_complaint_cases (
     decided_at                  TIMESTAMPTZ,                                     -- cuándo se emitió el dictamen
     authorization_request_id    VARCHAR(100),                                    -- solicitud de autorización RMA a Inventarios; NULL sin RMA
     rma_id                      VARCHAR(100),                                    -- id externo del RMA tras la aprobación; NULL sin RMA
+    -- Actualizaciones hacia CRM (ST-299.2, migración 035).
+    outbound_record_version     INT             NOT NULL DEFAULT 0,              -- último recordVersion asignado a un aviso del caso; 0 = ninguno aún
     PRIMARY KEY (delivery_complaint_case_id),
     FOREIGN KEY (dispatch_id) REFERENCES dispatches(dispatch_id) ON DELETE RESTRICT,
     CONSTRAINT fk_delivery_complaint_cases_assigned_user_id FOREIGN KEY (assigned_user_id) REFERENCES users(user_id) ON DELETE RESTRICT,
@@ -52,6 +55,7 @@ CREATE TABLE delivery_complaint_cases (
         OR (investigation_status <> 'decided'
             AND verdict IS NULL AND decided_at IS NULL AND decided_by_user_id IS NULL AND decision_reason IS NULL)
     ),
+    CONSTRAINT chk_delivery_complaint_cases_outbound_record_version CHECK (outbound_record_version >= 0),
     CONSTRAINT chk_delivery_complaint_cases_rma_references CHECK (
         (authorization_request_id IS NULL OR char_length(btrim(authorization_request_id)) > 0)
         AND (rma_id IS NULL OR char_length(btrim(rma_id)) > 0)
