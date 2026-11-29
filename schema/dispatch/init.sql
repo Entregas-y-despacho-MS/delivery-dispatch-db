@@ -11,6 +11,7 @@
 \i schema/dispatch/dispatch_packages/init.sql
 \i schema/dispatch/warehouse_receipts/init.sql
 \i schema/dispatch/warehouse_receipt_items/init.sql
+\i schema/dispatch/warehouse_receipt_versions/init.sql
 \i schema/dispatch/dispatch_reservations/init.sql
 \i schema/dispatch/delivery_evidences/init.sql
 \i schema/dispatch/dispatch_incidents/init.sql
@@ -27,3 +28,5 @@
 \i schema/dispatch/planning_cutoff_dispatches/init.sql
 \i schema/dispatch/route_manifests/init.sql
 \i schema/dispatch/route_manifest_stops/init.sql
+-- 6. vistas de reporte de citas y devoluciones: dependen de dispatch_events, delivery_complaint_cases y las recepciones
+\i schema/dispatch/pickup_return_views/init.sql
