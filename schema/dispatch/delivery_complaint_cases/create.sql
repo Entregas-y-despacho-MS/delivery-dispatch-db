@@ -2,6 +2,7 @@
 -- funcional (source, crm_case_id) es única, así que reentregar un mensaje o un caso nunca abre una
 -- segunda investigación. ST-45.1 (ES-45) extiende esta tabla con la investigación; no se duplica.
 -- ST-299.2 (ES-299, migración 035) agrega el contador de actualizaciones hacia CRM.
+-- ST-308.3 (ES-308, migración 036) agrega el resultado de la autorización RMA de Inventarios.
 CREATE TABLE delivery_complaint_cases (
     delivery_complaint_case_id  SERIAL,
     message_id                  UUID            NOT NULL,                        -- messageId del broker del último mensaje aplicado al caso
@@ -32,6 +33,11 @@ CREATE TABLE delivery_complaint_cases (
     rma_id                      VARCHAR(100),                                    -- id externo del RMA tras la aprobación; NULL sin RMA
     -- Actualizaciones hacia CRM (ST-299.2, migración 035).
     outbound_record_version     INT             NOT NULL DEFAULT 0,              -- último recordVersion asignado a un aviso del caso; 0 = ninguno aún
+    -- Resultado de la autorización RMA de Inventarios (ST-308.3, migración 036). NULL = sin decisión.
+    authorization_status        VARCHAR(20),                                     -- approved | rejected | cancelled; NULL = Inventarios aún no decide
+    authorization_reason_code   VARCHAR(40),                                     -- causal del rechazo o de la cancelación; NULL si aprobada o sin decisión
+    authorization_decided_at    TIMESTAMPTZ,                                     -- cuándo decidió Inventarios (instante del mensaje)
+    authorization_record_version INT,                                           -- recordVersion del rechazo (secuencia por authorizationRequestId); NULL en los demás
     PRIMARY KEY (delivery_complaint_case_id),
     FOREIGN KEY (dispatch_id) REFERENCES dispatches(dispatch_id) ON DELETE RESTRICT,
     CONSTRAINT fk_delivery_complaint_cases_assigned_user_id FOREIGN KEY (assigned_user_id) REFERENCES users(user_id) ON DELETE RESTRICT,
@@ -60,6 +66,22 @@ CREATE TABLE delivery_complaint_cases (
         (authorization_request_id IS NULL OR char_length(btrim(authorization_request_id)) > 0)
         AND (rma_id IS NULL OR char_length(btrim(rma_id)) > 0)
         AND (COALESCE(verdict = 'request_RMA', FALSE) OR (authorization_request_id IS NULL AND rma_id IS NULL))
+    ),
+    CONSTRAINT chk_delivery_complaint_cases_authorization_status CHECK (authorization_status IS NULL OR authorization_status IN ('approved', 'rejected', 'cancelled')),
+    CONSTRAINT chk_delivery_complaint_cases_authorization_reason_code CHECK (authorization_reason_code IS NULL OR authorization_reason_code ~ '^[A-Z][A-Z0-9_]{1,39}$'),
+    CONSTRAINT chk_delivery_complaint_cases_authorization_outcome CHECK (
+        (authorization_status IS NULL
+            AND authorization_reason_code IS NULL AND authorization_decided_at IS NULL AND authorization_record_version IS NULL)
+        OR (authorization_status IS NOT NULL
+            AND authorization_request_id IS NOT NULL AND authorization_decided_at IS NOT NULL
+            AND (
+                (authorization_status = 'rejected' AND rma_id IS NULL
+                    AND authorization_reason_code IS NOT NULL AND authorization_record_version IS NOT NULL AND authorization_record_version >= 1)
+                OR (authorization_status = 'approved' AND rma_id IS NOT NULL
+                    AND authorization_reason_code IS NULL AND authorization_record_version IS NULL)
+                OR (authorization_status = 'cancelled' AND rma_id IS NOT NULL
+                    AND authorization_reason_code IS NOT NULL AND authorization_record_version IS NULL)
+            ))
     )
 );
 
