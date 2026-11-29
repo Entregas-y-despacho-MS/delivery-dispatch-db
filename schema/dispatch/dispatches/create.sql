@@ -48,6 +48,7 @@ CREATE TABLE dispatches (
     closed_at                  TIMESTAMPTZ    ,                          -- momento en que el despacho llegó a un estado terminal (hora del evento); NULL mientras no lo sea
     created_at                TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
     updated_at                 TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    return_pickup_record_version INT          NOT NULL DEFAULT 0,        -- último recordVersion de los mensajes a Inventarios sobre el recojo de devolución (ST-308.4); 0 = ninguno aún
     PRIMARY KEY (dispatch_id),
     FOREIGN KEY (dispatch_type_id)   REFERENCES dispatch_types(dispatch_type_id),
     FOREIGN KEY (dispatch_status_id) REFERENCES dispatch_statuses(dispatch_status_id),
@@ -60,7 +61,8 @@ CREATE TABLE dispatches (
     CONSTRAINT uq_dispatches_tracking_code UNIQUE (tracking_code),
     CONSTRAINT chk_dispatches_evidence_policy CHECK (evidence_policy IN ('hand_delivery_standard', 'contactless_delivery', 'high_value_control')),
     CONSTRAINT chk_dispatches_customer_confirmation CHECK (customer_confirmation IN ('pending', 'confirmed', 'rescheduled', 'change_requested')),
-    CONSTRAINT chk_dispatches_received_boxes CHECK (received_boxes IS NULL OR received_boxes >= 0)
+    CONSTRAINT chk_dispatches_received_boxes CHECK (received_boxes IS NULL OR received_boxes >= 0),
+    CONSTRAINT chk_dispatches_return_pickup_record_version CHECK (return_pickup_record_version >= 0)
 );
 
 CREATE INDEX idx_dispatches_status_id      ON dispatches(dispatch_status_id);
