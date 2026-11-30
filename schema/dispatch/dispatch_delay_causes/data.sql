@@ -1,0 +1,1 @@
+-- No seed data: a cause only exists once a person confirms it.

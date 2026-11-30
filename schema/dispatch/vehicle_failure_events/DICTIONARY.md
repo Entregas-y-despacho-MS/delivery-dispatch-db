@@ -55,6 +55,7 @@ Registro de una falla de vehículo tal como ocurrió: instante real, placa, tipo
 - La base no valida que `route_manifest_id` pertenezca a `route_batch_id`; lo garantiza el backend que escribe la fila.
 - Relacionada con RF-A17 (historial de mantenimientos) y RF-A34 (registro de incidentes de vehículo), de donde sale la falla; las demás FK son también `ON DELETE RESTRICT`.
 - Constraints: `chk_vehicle_failure_events_severity` (`minor`, `moderate`, `critical`), `chk_vehicle_failure_events_classification` (`mechanical_breakdown`, `accident`, `routine_maintenance`) y `chk_vehicle_failure_events_void` (`voided_at` y `void_reason` van juntos; el motivo no puede ser solo espacios; `voided_by_user_id` exige `voided_at`).
+- `uq_vehicle_failure_events_vehicle_instant`: un vehículo no puede tener dos fallas válidas en el mismo instante (migración `044`).
 - Índices únicos: `uq_vehicle_failure_events_event_uuid`, `uq_vehicle_failure_events_maintenance` y `uq_vehicle_failure_events_incident` (los dos últimos parciales, `WHERE ... IS NOT NULL AND voided_at IS NULL`).
 - Triggers: `trg_vehicle_failure_events_only_void` (`fn_vehicle_failure_events_only_void`) solo deja pasar el `UPDATE` que descarta una vez sin cambiar el resto de columnas; `trg_vehicle_failure_events_prevent_delete` (`fn_vehicle_failure_events_prevent_delete`) bloquea el `DELETE` salvo con `app.allow_event_purge = 'on'`.
 

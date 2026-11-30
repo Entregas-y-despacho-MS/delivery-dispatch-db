@@ -36,3 +36,5 @@
 -- 8. hechos de ejecución e incidencias de las entregas: dependen de dispatch_incidents, dispatch_events y vehicle_failure_events
 \i schema/dispatch/dispatch_incident_facts/init.sql
 \i schema/dispatch/execution_incident_views/init.sql
+-- 9. causa confirmada de los retrasos: depende de dispatches, dispatch_promise_events y auth/users
+\i schema/dispatch/dispatch_delay_causes/init.sql

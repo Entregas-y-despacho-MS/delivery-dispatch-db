@@ -50,6 +50,9 @@ CREATE UNIQUE INDEX uq_vehicle_failure_events_maintenance ON vehicle_failure_eve
     WHERE vehicle_maintenance_id IS NOT NULL AND voided_at IS NULL;
 CREATE UNIQUE INDEX uq_vehicle_failure_events_incident ON vehicle_failure_events(dispatch_incident_id)
     WHERE dispatch_incident_id IS NOT NULL AND voided_at IS NULL;
+-- The same vehicle cannot have two valid failures at the same instant: that is one failure reported twice.
+CREATE UNIQUE INDEX uq_vehicle_failure_events_vehicle_instant ON vehicle_failure_events(vehicle_id, occurred_at)
+    WHERE voided_at IS NULL;
 CREATE INDEX idx_vehicle_failure_events_vehicle_occurred ON vehicle_failure_events(vehicle_id, occurred_at);
 CREATE INDEX idx_vehicle_failure_events_occurred_at      ON vehicle_failure_events(occurred_at);
 CREATE INDEX idx_vehicle_failure_events_incident_type_id ON vehicle_failure_events(vehicle_incident_type_id);

@@ -37,13 +37,14 @@ CREATE TABLE operational_alerts (
 
 -- Evita dos alertas abiertas del mismo tipo para el mismo sujeto (el supervisor ya tiene una pendiente).
 -- El indicador es parte del sujeto de kpi_event_count: dos indicadores de una misma zona no se ocultan entre sí.
--- vehicle_id queda fuera a propósito: nunca es el sujeto por sí solo, siempre es dato auxiliar de un
--- driver_id o dispatch_id (ej. "este repartidor, que además andaba en este vehículo") — incluirlo
--- rompería la unicidad si se completa de forma inconsistente entre dos alertas del mismo sujeto real.
+-- vehicle_id solo es sujeto en kpi_event_count (la alerta de inspección es por placa). En los demás tipos queda
+-- fuera a propósito: es dato auxiliar de un driver_id o dispatch_id (ej. "este repartidor, que además andaba
+-- en este vehículo") — incluirlo rompería la unicidad si se completa de forma inconsistente.
 -- COALESCE a -1: un índice único normal no bloquea dos filas con NULL en la misma columna (NULL no es
 -- igual a NULL para unicidad), y la mayoría de estas columnas son NULL salvo la que importa por `kind`.
 CREATE UNIQUE INDEX uq_operational_alerts_open_subject
-    ON operational_alerts(kind, COALESCE(zone_id, -1), COALESCE(dispatch_id, -1), COALESCE(driver_id, -1), COALESCE(kpi_id, -1))
+    ON operational_alerts(kind, COALESCE(zone_id, -1), COALESCE(dispatch_id, -1), COALESCE(driver_id, -1), COALESCE(kpi_id, -1),
+                          COALESCE(CASE WHEN kind = 'kpi_event_count' THEN vehicle_id END, -1))
     WHERE status = 'open';
 
 CREATE INDEX idx_operational_alerts_status ON operational_alerts(status);
