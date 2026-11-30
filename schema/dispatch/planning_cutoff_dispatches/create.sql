@@ -16,6 +16,8 @@ CREATE TABLE planning_cutoff_dispatches (
     created_at                   TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
     route_confirmed_at_cutoff    BOOLEAN,                                 -- si ya tenía ruta confirmada al corte; NULL = desconocido (corte sin versionar)
     confirmed_manifest_id        INT,                                     -- manifiesto confirmed (creado hasta cutoff_at) que lo respalda; NULL salvo que route_confirmed_at_cutoff sea TRUE
+    block_reason_code            VARCHAR(40),                             -- por qué un elegible no tenía ruta confirmada (bloqueo de la cola); NULL = no se conoce
+    block_reason_detail          TEXT,                                    -- explicación legible del bloqueo, tal como se dio al corte; NULL si no hay código
     PRIMARY KEY (planning_cutoff_dispatch_id),
     FOREIGN KEY (planning_cutoff_id)  REFERENCES planning_cutoffs(planning_cutoff_id) ON DELETE RESTRICT,
     FOREIGN KEY (dispatch_id)         REFERENCES dispatches(dispatch_id)              ON DELETE RESTRICT,
@@ -28,6 +30,14 @@ CREATE TABLE planning_cutoff_dispatches (
     CONSTRAINT chk_planning_cutoff_dispatches_route_version   CHECK (route_version >= 0),
     CONSTRAINT chk_planning_cutoff_dispatches_batch_pair      CHECK ((route_batch_id IS NULL) = (route_version IS NULL)),
     CONSTRAINT chk_planning_cutoff_dispatches_confirmed_route CHECK ((route_confirmed_at_cutoff IS TRUE) = (confirmed_manifest_id IS NOT NULL)),
+    CONSTRAINT chk_planning_cutoff_dispatches_block_reason    CHECK (
+        (block_reason_code IS NULL AND block_reason_detail IS NULL)
+        OR (block_reason_code IS NOT NULL AND block_reason_code ~ '^[a-z][a-z0-9_]{1,39}$' AND block_reason_detail IS NOT NULL AND btrim(block_reason_detail) <> '')
+    ),
+    -- Solo un elegible que no tenía ruta confirmada puede estar bloqueado.
+    CONSTRAINT chk_planning_cutoff_dispatches_block_scope     CHECK (
+        block_reason_code IS NULL OR (universe_status = 'eligible' AND route_confirmed_at_cutoff IS FALSE)
+    ),
     CONSTRAINT chk_planning_cutoff_dispatches_exclusion CHECK (
         (universe_status = 'eligible' AND exclusion_code IS NULL AND exclusion_detail IS NULL)
         OR (universe_status = 'excluded'
