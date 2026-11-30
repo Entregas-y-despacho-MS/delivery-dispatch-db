@@ -16,6 +16,8 @@
 \i schema/fleet/init.sql
 \i schema/catalog/init.sql
 \i schema/dispatch/init.sql
+-- kpi depends on settings, auth (users) and catalog (zones)
+\i schema/kpi/init.sql
 -- messaging/pending_* references dispatches after consolidation
 \i schema/messaging/init.sql
 \i schema/audit/init.sql
