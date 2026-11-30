@@ -17,13 +17,13 @@ CREATE TABLE planning_cutoff_dispatches (
     route_confirmed_at_cutoff    BOOLEAN,                                 -- si ya tenía ruta confirmada al corte; NULL = desconocido (corte sin versionar)
     confirmed_manifest_id        INT,                                     -- manifiesto confirmed (creado hasta cutoff_at) que lo respalda; NULL salvo que route_confirmed_at_cutoff sea TRUE
     PRIMARY KEY (planning_cutoff_dispatch_id),
-    FOREIGN KEY (confirmed_manifest_id) REFERENCES route_manifests(route_manifest_id)     ON DELETE RESTRICT,
     FOREIGN KEY (planning_cutoff_id)  REFERENCES planning_cutoffs(planning_cutoff_id) ON DELETE RESTRICT,
     FOREIGN KEY (dispatch_id)         REFERENCES dispatches(dispatch_id)              ON DELETE RESTRICT,
     FOREIGN KEY (route_batch_id)      REFERENCES route_batches(route_batch_id)        ON DELETE RESTRICT,
     FOREIGN KEY (dispatch_type_id)    REFERENCES dispatch_types(dispatch_type_id)     ON DELETE RESTRICT,
     FOREIGN KEY (delivery_zone_id)    REFERENCES delivery_zones(delivery_zone_id)     ON DELETE RESTRICT,
     FOREIGN KEY (origin_warehouse_id) REFERENCES warehouses(warehouse_id)             ON DELETE RESTRICT,
+    FOREIGN KEY (confirmed_manifest_id) REFERENCES route_manifests(route_manifest_id) ON DELETE RESTRICT,
     CONSTRAINT chk_planning_cutoff_dispatches_universe_status CHECK (universe_status IN ('eligible', 'excluded')),
     CONSTRAINT chk_planning_cutoff_dispatches_route_version   CHECK (route_version >= 0),
     CONSTRAINT chk_planning_cutoff_dispatches_batch_pair      CHECK ((route_batch_id IS NULL) = (route_version IS NULL)),
@@ -69,6 +69,9 @@ DECLARE
     manifest route_manifests%ROWTYPE;
 BEGIN
     SELECT * INTO cutoff FROM planning_cutoffs WHERE planning_cutoff_id = NEW.planning_cutoff_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'planning_cutoff_dispatches: the cutoff % does not exist', NEW.planning_cutoff_id;
+    END IF;
     IF cutoff.snapshot_at IS NULL THEN
         IF NEW.route_confirmed_at_cutoff IS NOT NULL THEN
             RAISE EXCEPTION 'planning_cutoff_dispatches: a cutoff without rule versions cannot carry the route state';
@@ -79,12 +82,24 @@ BEGIN
         RAISE EXCEPTION 'planning_cutoff_dispatches: a versioned cutoff must state whether the dispatch had a confirmed route';
     END IF;
     IF NEW.route_confirmed_at_cutoff THEN
+        IF NEW.confirmed_manifest_id IS NULL THEN
+            RAISE EXCEPTION 'planning_cutoff_dispatches: a confirmed route at the cutoff needs its confirmed manifest';
+        END IF;
         SELECT * INTO manifest FROM route_manifests WHERE route_manifest_id = NEW.confirmed_manifest_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'planning_cutoff_dispatches: the manifest % does not exist', NEW.confirmed_manifest_id;
+        END IF;
         IF manifest.kind <> 'confirmed' THEN
             RAISE EXCEPTION 'planning_cutoff_dispatches: the manifest % is not a confirmed one', manifest.route_manifest_id;
         END IF;
         IF manifest.created_at > cutoff.cutoff_at THEN
             RAISE EXCEPTION 'planning_cutoff_dispatches: the manifest % was confirmed after the cutoff', manifest.route_manifest_id;
+        END IF;
+        IF NEW.route_batch_id IS DISTINCT FROM manifest.route_batch_id THEN
+            RAISE EXCEPTION 'planning_cutoff_dispatches: the row must carry the batch of its confirmed manifest (row %, manifest %)', NEW.route_batch_id, manifest.route_batch_id;
+        END IF;
+        IF (SELECT shift_date FROM route_batches WHERE route_batch_id = manifest.route_batch_id) IS DISTINCT FROM cutoff.shift_date THEN
+            RAISE EXCEPTION 'planning_cutoff_dispatches: the manifest % belongs to another operating day than the cutoff', manifest.route_manifest_id;
         END IF;
         IF NOT EXISTS (
             SELECT 1 FROM route_manifest_stops

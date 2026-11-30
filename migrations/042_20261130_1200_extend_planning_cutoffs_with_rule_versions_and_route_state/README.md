@@ -8,7 +8,7 @@ ST-384.1 (ES-384, HU «share of eligible dispatches with a confirmed route at th
 
 **Trigger `trg_planning_cutoff_dispatches_check_route_state`** (on insert) covers what a `CHECK` cannot see:
 - a versioned cutoff must say, for every dispatch, whether it had a confirmed route (`TRUE` or `FALSE`, never `NULL`);
-- `TRUE` must point to a `confirmed` manifest created no later than `cutoff_at` that lists that dispatch as a `planned` stop;
+- `TRUE` needs a manifest and must point to a `confirmed` manifest created no later than `cutoff_at`, of the same batch the row carries (`route_batch_id`) and of the same operating day (`shift_date`) as the cutoff, that lists that dispatch as a `planned` stop (the stops of a manifest never change, so this does not depend on when the row is inserted);
 - a cutoff without versions (legacy) cannot carry route state.
 
 **Existing rows:** untouched (`ADD COLUMN` does not fire the append-only trigger). Every cutoff and dispatch row from before this migration keeps `NULL` in the new columns, which reads as **unknown (N/D)**. There is deliberately **no backfill**: the cutoff time and the eligibility rule of those cutoffs, and whether each dispatch had a confirmed route, cannot be rebuilt from today's settings or statuses. The history gap is therefore explicit and queryable (`snapshot_at IS NULL`).
