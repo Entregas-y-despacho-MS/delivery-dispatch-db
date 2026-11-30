@@ -30,3 +30,6 @@
 \i schema/dispatch/route_manifest_stops/init.sql
 -- 6. vistas de reporte de citas y devoluciones: dependen de dispatch_events, delivery_complaint_cases y las recepciones
 \i schema/dispatch/pickup_return_views/init.sql
+-- 7. exposición de flota (ST-386.1): dependen de vehicles, vehicle_maintenances, dispatch_incidents, route_batches y route_manifests
+\i schema/dispatch/vehicle_failure_events/init.sql
+\i schema/dispatch/vehicle_operating_days/init.sql
