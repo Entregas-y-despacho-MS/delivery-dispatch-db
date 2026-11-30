@@ -53,8 +53,8 @@ Claves sembradas por `data.sql` antes de los parámetros operativos de ST-57.2.
 | `plan_horizon_days` | `4` | Days included in an automatic delivery plan. |
 | `plan_working_days` | `1,2,3,4,5` | Weekdays included in planning; 1 is Monday and 7 is Sunday. |
 | `plan_non_working_dates` | Empty | ISO dates excluded from planning; empty means none configured. |
-| `route_cutoff_time` | `15:00` | Proposed route planning cutoff; confirm with Operations. |
-| `final_review_end_time` | `16:00` | Proposed final route review end; confirm with Operations. |
+| `route_cutoff_time` | `15:00` | Proposed route planning cutoff; confirm with Operations. Every change is recorded in `kpi/route_cutoff_time_versions` by a trigger on `settings` (migration `039`). |
+| `final_review_end_time` | `16:00` | Proposed final route review end; confirm with Operations. It is also the fixed cutoff of the confirmed-route coverage KPI; every change is recorded in `kpi/final_review_end_time_versions` by a trigger on `settings` (migration `042`). |
 | `route_reminder_time` | `16:30` | Proposed route reminder time; confirm with Operations. |
 | `promise_response_window_minutes` | `720` | Minutes allowed for a customer to respond to a delivery promise. |
 | `service_min_operating_days` | `2` | Minimum operating days offered for a delivery service. |
