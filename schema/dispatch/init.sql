@@ -24,9 +24,10 @@
 \i schema/dispatch/dispatch_promise_events/init.sql
 \i schema/dispatch/route_batch_events/init.sql
 -- 5. historia de planificación por corte (ST-302.2): dependen de route_batches, dispatches, dispatch_types y fleet/catalog
+-- planning_cutoffs depende de kpi/route_cutoff_time_versions; planning_cutoff_dispatches, de route_manifests (ST-384.1)
 \i schema/dispatch/planning_cutoffs/init.sql
-\i schema/dispatch/planning_cutoff_dispatches/init.sql
 \i schema/dispatch/route_manifests/init.sql
 \i schema/dispatch/route_manifest_stops/init.sql
+\i schema/dispatch/planning_cutoff_dispatches/init.sql
 -- 6. vistas de reporte de citas y devoluciones: dependen de dispatch_events, delivery_complaint_cases y las recepciones
 \i schema/dispatch/pickup_return_views/init.sql
