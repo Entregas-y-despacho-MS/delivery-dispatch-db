@@ -16,6 +16,7 @@ Catálogo de motivos de incidencia durante una entrega (ej. cliente ausente, dir
 | deleted_at | TIMESTAMPTZ | YES | — | Soft delete |
 | created_at | TIMESTAMPTZ | NO | NOW() | Fecha de alta |
 | updated_at | TIMESTAMPTZ | NO | NOW() | Última modificación |
+| causal_class | VARCHAR(10) | NO | other | Clase de causa: `customer`, `dispatch`, `vehicle`, `product` u `other` (sin confirmar) |
 
 ## Business rules
 
@@ -28,7 +29,11 @@ Catálogo de motivos de incidencia durante una entrega (ej. cliente ausente, dir
 - `INC-ADDR-INVALID` puede ser causa nuestra si el punto de entrega lo fijó el coordinador desde `address_review`; aun así cuenta como intento por regla del plan.
 - `INC-COMP-FAILURE` (falla de la empresa o del vehículo) no consume intento del cliente y no exige foto (`requires_evidence = FALSE`: tras una avería el conductor puede no poder tomarla). Se trata como caso 5.2: alerta al coordinador y promesa original conservada.
 
+- **Clase de causa (ES-385).** Cliente ausente y rechazo del paquete son `customer`; producto dañado es `product`; el resto y los motivos nuevos quedan en `other` (sin confirmar). `vehicle` y `dispatch` no se asignan a ningún motivo sin confirmación.
+
 ## Technical notes
+
+- `causal_class` la agregó la migración `043_..._create_dispatch_incident_facts` con el `CHECK` `chk_incident_reasons_causal_class`; va al final para que una instalación limpia y una base migrada queden iguales.
 
 - Único solo entre motivos no borrados, tanto por `name` como por `code` (`WHERE deleted_at IS NULL`).
 - `code`, `requires_evidence` y `active` se agregaron con la migración `004_..._add_code_and_requires_evidence_to_incident_reasons` (RF-A32); los 3 motivos sembrados originalmente recibieron un código y una evidencia inventados en esa migración.

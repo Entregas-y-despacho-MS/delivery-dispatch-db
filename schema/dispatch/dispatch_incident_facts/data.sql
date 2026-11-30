@@ -1,0 +1,1 @@
+-- No seed data: the rows are written by the trigger on dispatch_incidents.

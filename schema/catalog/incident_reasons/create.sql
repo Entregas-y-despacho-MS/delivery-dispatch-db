@@ -9,8 +9,10 @@ CREATE TABLE incident_reasons (
     deleted_at           TIMESTAMPTZ,                                     -- soft delete
     created_at           TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+    causal_class         VARCHAR(10)     NOT NULL DEFAULT 'other',        -- customer | dispatch | vehicle | product | other (unconfirmed)
     PRIMARY KEY (incident_reason_id),
-    CONSTRAINT chk_incident_reasons_criticality CHECK (criticality IN ('low', 'high'))
+    CONSTRAINT chk_incident_reasons_criticality CHECK (criticality IN ('low', 'high')),
+    CONSTRAINT chk_incident_reasons_causal_class CHECK (causal_class IN ('customer', 'dispatch', 'vehicle', 'product', 'other'))
 );
 
 CREATE UNIQUE INDEX uq_incident_reasons_name ON incident_reasons(name) WHERE deleted_at IS NULL;

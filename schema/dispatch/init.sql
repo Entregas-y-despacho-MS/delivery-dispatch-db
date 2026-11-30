@@ -33,3 +33,6 @@
 -- 7. exposición de flota (ST-386.1): dependen de vehicles, vehicle_maintenances, dispatch_incidents, route_batches y route_manifests
 \i schema/dispatch/vehicle_failure_events/init.sql
 \i schema/dispatch/vehicle_operating_days/init.sql
+-- 8. hechos de ejecución e incidencias de las entregas: dependen de dispatch_incidents, dispatch_events y vehicle_failure_events
+\i schema/dispatch/dispatch_incident_facts/init.sql
+\i schema/dispatch/execution_incident_views/init.sql
